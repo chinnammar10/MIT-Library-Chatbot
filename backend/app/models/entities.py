@@ -20,6 +20,7 @@ class User(Base):
     borrows: Mapped[list["BorrowHistory"]] = relationship(back_populates="user")
     ratings: Mapped[list["Rating"]] = relationship(back_populates="user")
     favorites: Mapped[list["Favorite"]] = relationship(back_populates="user")
+    reservations: Mapped[list["Reservation"]] = relationship(back_populates="user")
 
 
 class Author(Base):
@@ -88,6 +89,7 @@ class Book(Base):
 
     borrows: Mapped[list["BorrowHistory"]] = relationship(back_populates="book")
     ratings: Mapped[list["Rating"]] = relationship(back_populates="book")
+    reservations: Mapped[list["Reservation"]] = relationship(back_populates="book")
 
 
 class BorrowHistory(Base):
@@ -136,3 +138,16 @@ class Favorite(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     user: Mapped[User] = relationship(back_populates="favorites")
+
+
+class Reservation(Base):
+    __tablename__ = "reservations"
+
+    id: Mapped[int] = mapped_column("reservation_id", Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"))
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.book_id"))
+    status: Mapped[str] = mapped_column(String(30), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    user: Mapped[User] = relationship(back_populates="reservations")
+    book: Mapped[Book] = relationship(back_populates="reservations")

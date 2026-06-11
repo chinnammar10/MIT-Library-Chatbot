@@ -4,29 +4,47 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Too
 import { BarChart3, BookOpen, Bot, Heart, Library, LogOut, Mic, Moon, QrCode, Search, Send, Shield, Sun, UserCog, Globe, Users as UsersIcon, Tags } from "lucide-react";
 import { api } from "./lib/api";
 import { useAuth } from "./store/auth";
-import type { Book, ChatResponse, Recommendation, Author, Category, EResource } from "./types/api";
+import type { Book, ChatResponse, Recommendation, Author, Category, EResource, Role } from "./types/api";
 
 
 type View = "dashboard" | "chat" | "search" | "recommendations" | "history" | "manage" | "analytics" | "users" | "eresources" | "authors" | "categories";
 type ChatMessage = { role: "user" | "assistant"; text: string; books?: ChatResponse["books"] };
+type NavItem = { id: View; label: string; icon: any };
 
-const navItems: Array<{ id: View; label: string; icon: any; roles?: string[] }> = [
-  { id: "dashboard", label: "Dashboard", icon: Library },
-  { id: "chat", label: "AI Chat", icon: Bot },
-  { id: "search", label: "Search Books", icon: Search },
-  { id: "eresources", label: "E-Resources", icon: Globe },
-  { id: "authors", label: "Authors", icon: UsersIcon },
-  { id: "categories", label: "Categories", icon: Tags },
-  { id: "recommendations", label: "Recommendations", icon: Heart },
-  { id: "history", label: "Borrow History", icon: BookOpen },
-  { id: "manage", label: "Manage Books", icon: UserCog, roles: ["librarian", "admin"] },
-  { id: "analytics", label: "Analytics", icon: BarChart3, roles: ["librarian", "admin"] },
-  { id: "users", label: "Users", icon: Shield, roles: ["admin"] }
-];
+const navigationByRole: Record<Role, NavItem[]> = {
+  student: [
+    { id: "dashboard", label: "Dashboard", icon: Library },
+    { id: "chat", label: "AI Chat", icon: Bot },
+    { id: "search", label: "Search Books", icon: Search },
+    { id: "recommendations", label: "Recommendations", icon: Heart },
+    { id: "history", label: "Borrow History", icon: BookOpen },
+    { id: "eresources", label: "E-Resources", icon: Globe },
+    { id: "authors", label: "Authors", icon: UsersIcon },
+    { id: "categories", label: "Categories", icon: Tags }
+  ],
+  librarian: [
+    { id: "manage", label: "Manage Books", icon: UserCog },
+    { id: "search", label: "Search Books", icon: Search },
+    { id: "authors", label: "Authors", icon: UsersIcon },
+    { id: "categories", label: "Categories", icon: Tags },
+    { id: "analytics", label: "Library Analytics", icon: BarChart3 }
+  ],
+  admin: [
+    { id: "analytics", label: "System Analytics", icon: BarChart3 },
+    { id: "users", label: "Manage Users", icon: Shield }
+  ]
+};
+
+const defaultViewByRole: Record<Role, View> = {
+  student: "dashboard",
+  librarian: "manage",
+  admin: "analytics"
+};
 
 function AuthScreen() {
   const { login, register } = useAuth();
   const [mode, setMode] = useState<"login" | "signup">("login");
+  const [role, setRole] = useState<Role>("student");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -37,19 +55,32 @@ function AuthScreen() {
     const form = new FormData(event.currentTarget);
     try {
       if (mode === "login") {
-        await login(String(form.get("email")), String(form.get("password")));
+        await login(String(form.get("email")), String(form.get("password")), role);
       } else {
-        await register({
+        const payload = {
           name: String(form.get("name")),
           email: String(form.get("email")),
           password: String(form.get("password")),
-          department: String(form.get("department")),
-          semester: Number(form.get("semester")),
-          interests: String(form.get("interests")).split(",").map((item) => item.trim()).filter(Boolean)
-        });
+          role,
+          ...(role === "student" && {
+            department: String(form.get("department")),
+            semester: Number(form.get("semester"))
+          })
+        };
+        await register(payload);
       }
-    } catch {
-      setError("Unable to authenticate. Try student@example.com / password123.");
+    } catch (err: any) {
+      if (err.response?.status === 409) {
+        setError("This email is already registered. Please click the 'Login' tab to sign in.");
+      } else if (err.response?.status === 401) {
+        setError("Invalid email or password.");
+      } else if (err.response?.status === 403) {
+        setError("The selected role does not match this account.");
+      } else if (err.response?.status === 422) {
+        setError("Please complete all required student details.");
+      } else {
+        setError("Unable to authenticate. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -68,13 +99,23 @@ function AuthScreen() {
           <button type="button" className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")}>Signup</button>
         </div>
         {mode === "signup" && <input name="name" placeholder="Name" required />}
-        <input name="email" type="email" placeholder="Email" defaultValue="student@example.com" required />
-        <input name="password" type="password" placeholder="Password" defaultValue="password123" required />
-        {mode === "signup" && (
+        <input name="email" type="email" placeholder="Email" required />
+        <input name="password" type="password" placeholder="Password" required />
+        <select
+          name="role"
+          value={role}
+          onChange={(event) => setRole(event.target.value as Role)}
+          aria-label="Account role"
+          required
+        >
+          <option value="student">Student</option>
+          <option value="librarian">Librarian</option>
+          <option value="admin">Administrator</option>
+        </select>
+        {mode === "signup" && role === "student" && (
           <>
-            <input name="department" placeholder="Department" defaultValue="AIML" required />
-            <input name="semester" type="number" min={1} max={8} defaultValue={6} required />
-            <input name="interests" placeholder="Interests comma separated" defaultValue="AI, ML, Python" />
+            <input name="department" placeholder="Department" required />
+            <input name="semester" type="number" min={1} max={8} placeholder="Semester (1-8)" required />
           </>
         )}
         {error && <p className="error">{error}</p>}
@@ -130,13 +171,20 @@ function BookTile({ book, score }: { book: Book; score?: number }) {
 
 function AppShell() {
   const { user, logout } = useAuth();
-  const [view, setView] = useState<View>("dashboard");
+  const role = user?.role || "student";
+  const [view, setView] = useState<View>(() => defaultViewByRole[role]);
   const [dark, setDark] = useState(false);
-  const visibleNav = navItems.filter((item) => !item.roles || item.roles.includes(user?.role || ""));
+  const visibleNav = navigationByRole[role];
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
+
+  useEffect(() => {
+    if (!visibleNav.some((item) => item.id === view)) {
+      setView(defaultViewByRole[role]);
+    }
+  }, [role, view, visibleNav]);
 
   return (
     <div className="app-shell">
@@ -156,7 +204,13 @@ function AppShell() {
       <main className="workspace">
         <header className="topbar">
           <div>
-            <p>{user?.department} · Semester {user?.semester || "-"}</p>
+            <p>
+              {role === "student"
+                ? `${user?.department} | Semester ${user?.semester}`
+                : role === "librarian"
+                  ? "Library Operations"
+                  : "System Administration"}
+            </p>
             <h1>{view.replace("-", " ")}</h1>
           </div>
           <div className="profile">{user?.name}<span>{user?.role}</span></div>
@@ -236,7 +290,7 @@ function Dashboard({ mode }: { mode: View }) {
         animate={{ opacity: 1 }}
         transition={{ delay: 0.3 }}
       >
-        <h3 style={{ marginTop: 0, marginBottom: 20, color: '#0f172a' }}>📊 Reading Activity</h3>
+        <h3 style={{ marginTop: 0, marginBottom: 20 }}>📊 Reading Activity</h3>
         <ResponsiveContainer width="100%" height={260}>
           <AreaChart data={stats}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e0e7ff" />
@@ -262,8 +316,8 @@ function Dashboard({ mode }: { mode: View }) {
 }
 
 function Chat() {
-  const [messages, setMessages] = useState<ChatMessage[]>([{ role: "assistant", text: "🤖 Welcome to LibAI! I can help you with:\n✨ AI, DBMS, Cyber Security book recommendations\n📖 Study materials for exams\n🔍 Book availability checks\n💡 Similar book suggestions (e.g., like Atomic Habits)" }]);
-  const [input, setInput] = useState("Which DBMS book should I study for normalization and SQL joins?");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const conversationRef = useRef<HTMLDivElement>(null);
 
@@ -307,7 +361,7 @@ function Chat() {
                 transition={{ delay: 0.1, staggerChildren: 0.05 }}
               >
                 {message.books.slice(0, 3).map((book) => (
-                  <BookTile key={book.id} book={book} score={book.score} />
+                  <BookTile key={book.id} book={book} />
                 ))}
               </motion.div>
             )}
@@ -870,30 +924,122 @@ function Recommendations() {
 
 function ManageBooks() {
   const [books, setBooks] = useState<Book[]>([]);
+  const [search, setSearch] = useState("");
+  const [editingBook, setEditingBook] = useState<Partial<Book> | null>(null);
+
   const refresh = () => api.get("/books").then((res) => setBooks(res.data));
   useEffect(() => {
     void refresh();
   }, []);
+
+  const filteredBooks = books.filter(b => 
+    b.title.toLowerCase().includes(search.toLowerCase()) || 
+    b.author.toLowerCase().includes(search.toLowerCase()) ||
+    (b.isbn || "").toLowerCase().includes(search.toLowerCase())
+  );
+
+  async function handleDelete(id: number) {
+    if (window.confirm("Are you sure you want to delete this book?")) {
+      await api.delete(`/books/${id}`);
+      refresh();
+    }
+  }
+
   return (
-    <section>
-      <form className="book-form" onSubmit={async (event) => {
-        event.preventDefault();
-        const formElement = event.currentTarget;
-        const form = new FormData(formElement);
-        await api.post("/books", {
-          title: form.get("title"), author: form.get("author"), isbn: form.get("isbn"), publisher: form.get("publisher"),
-          genre: form.get("genre"), subject: form.get("subject"), keywords: String(form.get("keywords")).split(","),
-          department: form.get("department"), description: form.get("description"), total_copies: Number(form.get("copies")),
-          available_copies: Number(form.get("copies")), issued_copies: 0, reserved_copies: 0
-        });
-        formElement.reset();
-        refresh();
-      }}>
-        {["title", "author", "isbn", "publisher", "genre", "subject", "keywords", "department", "description"].map((name) => <input key={name} name={name} placeholder={name} required={name !== "publisher"} />)}
-        <input name="copies" type="number" defaultValue={1} min={1} />
-        <button>Add Book</button>
-      </form>
-      <div className="grid-list">{books.slice(0, 12).map((book) => <BookTile key={book.id} book={book} />)}</div>
+    <section className="manage-books-view">
+      <div className="manage-header" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
+         <input 
+            type="search" 
+            placeholder="Search library inventory by title, author or ISBN..." 
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid #cbd5e1', width: '350px' }}
+         />
+         {!editingBook && <button onClick={() => setEditingBook({})} style={{ padding: '10px 20px', borderRadius: 8, background: '#2563EB', color: 'white', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>+ Add New Book</button>}
+      </div>
+
+      {editingBook ? (
+        <motion.form 
+          initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
+          className="book-form" 
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const formElement = event.currentTarget;
+            const form = new FormData(formElement);
+            
+            const payload = {
+              title: form.get("title"), author: form.get("author"), isbn: form.get("isbn"), publisher: form.get("publisher"),
+              genre: form.get("genre"), subject: form.get("subject"), keywords: String(form.get("keywords")).split(","),
+              department: form.get("department"), description: form.get("description"), total_copies: Number(form.get("copies")),
+              available_copies: Number(form.get("copies")), issued_copies: editingBook.id ? editingBook.issued_copies : 0, reserved_copies: editingBook.id ? editingBook.reserved_copies : 0
+            };
+
+            if (editingBook.id) {
+               await api.put(`/books/${editingBook.id}`, payload);
+            } else {
+               await api.post("/books", payload);
+            }
+            
+            setEditingBook(null);
+            refresh();
+          }}
+        >
+          <h3>{editingBook.id ? "✏️ Edit Book" : "📚 Add New Book"}</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            {["title", "author", "isbn", "publisher", "genre", "subject", "keywords", "department", "description"].map((name) => (
+              <input 
+                key={name} 
+                name={name} 
+                placeholder={name.charAt(0).toUpperCase() + name.slice(1)} 
+                required={name !== "publisher" && name !== "description"} 
+                defaultValue={(editingBook as any)[name] || ""}
+              />
+            ))}
+            <input name="copies" type="number" placeholder="Total Copies" defaultValue={editingBook.id ? editingBook.total_copies : 1} min={1} required />
+          </div>
+          <div style={{ display: 'flex', gap: '10px', marginTop: 16 }}>
+             <button type="submit" style={{ flex: 1, background: '#10B981', padding: '12px', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 'bold' }}>Save Book</button>
+             <button type="button" onClick={() => setEditingBook(null)} style={{ flex: 1, background: '#64748B', padding: '12px', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 'bold' }}>Cancel</button>
+          </div>
+        </motion.form>
+      ) : (
+        <div className="table-container" style={{ overflowX: 'auto', background: 'white', borderRadius: 12, boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <thead>
+              <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                <th style={{ padding: '12px 16px', color: '#475569', fontSize: '0.85rem', textTransform: 'uppercase' }}>Title</th>
+                <th style={{ padding: '12px 16px', color: '#475569', fontSize: '0.85rem', textTransform: 'uppercase' }}>Author</th>
+                <th style={{ padding: '12px 16px', color: '#475569', fontSize: '0.85rem', textTransform: 'uppercase' }}>ISBN</th>
+                <th style={{ padding: '12px 16px', color: '#475569', fontSize: '0.85rem', textTransform: 'uppercase' }}>Dept</th>
+                <th style={{ padding: '12px 16px', color: '#475569', fontSize: '0.85rem', textTransform: 'uppercase' }}>Copies</th>
+                <th style={{ padding: '12px 16px', color: '#475569', fontSize: '0.85rem', textTransform: 'uppercase', textAlign: 'right' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredBooks.map((book) => (
+                <tr key={book.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <td style={{ padding: '12px 16px', fontWeight: 600, color: '#1e293b' }}>{book.title}</td>
+                  <td style={{ padding: '12px 16px', color: '#64748b' }}>{book.author}</td>
+                  <td style={{ padding: '12px 16px', color: '#64748b', fontSize: '0.9em' }}>{book.isbn}</td>
+                  <td style={{ padding: '12px 16px', color: '#64748b' }}>{book.department}</td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <span style={{ fontWeight: 'bold', color: book.available_copies === 0 ? '#ef4444' : '#10b981' }}>{book.available_copies}</span> <span style={{color: '#94a3b8'}}>/ {book.total_copies}</span>
+                  </td>
+                  <td style={{ padding: '12px 16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button onClick={() => setEditingBook(book)} style={{ marginRight: 8, padding: '6px 12px', borderRadius: 6, background: '#e0e7ff', color: '#4f46e5', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>Edit</button>
+                    <button onClick={() => handleDelete(book.id)} style={{ padding: '6px 12px', borderRadius: 6, background: '#fee2e2', color: '#ef4444', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+              {filteredBooks.length === 0 && (
+                <tr>
+                  <td colSpan={6} style={{ padding: '32px', textAlign: 'center', color: '#94a3b8' }}>No books found in inventory. Try modifying your search.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -914,7 +1060,7 @@ function Analytics() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <h3 style={{ marginTop: 0, marginBottom: 20, color: '#0f172a' }}>📚 Most Borrowed Books</h3>
+        <h3 style={{ marginTop: 0, marginBottom: 20 }}>📚 Most Borrowed Books</h3>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={data.most_borrowed}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e0e7ff" />
@@ -931,7 +1077,7 @@ function Analytics() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
       >
-        <h3 style={{ marginTop: 0, marginBottom: 20, color: '#0f172a' }}>🏢 Department Usage</h3>
+        <h3 style={{ marginTop: 0, marginBottom: 20 }}>🏢 Department Usage</h3>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={data.department_usage}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e0e7ff" />
@@ -947,7 +1093,39 @@ function Analytics() {
 }
 
 function Users() {
-  return <section className="notice"><UserCog size={40} /><h2>Admin user management</h2><p>Use seeded admin credentials for role validation. Extend this panel with user CRUD as needed for deployment policy.</p></section>;
+  const [users, setUsers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.get("/users")
+      .then((res) => { setUsers(res.data); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, []);
+
+  if (loading) return <div className="loading">👥 Loading users...</div>;
+
+  return (
+    <section>
+      <div className="grid-list">
+        {users.map(u => (
+          <motion.div 
+            key={u.id} 
+            className="book-tile" 
+            style={{ minHeight: '120px' }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <h3 style={{ margin: 0 }}>👤 {u.name}</h3>
+            <p style={{ margin: "4px 0" }}>📧 {u.email}</p>
+            <div style={{ marginTop: 12, display: 'flex', gap: 10 }}>
+              <span style={{ background: '#e0e7ff', color: '#1e40af', padding: '4px 8px', borderRadius: 6 }}>🛡️ {u.role}</span>
+              <span style={{ background: '#f1f5f9', color: '#475569', padding: '4px 8px', borderRadius: 6 }}>🏫 {u.department}</span>
+            </div>
+          </motion.div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export default function App() {

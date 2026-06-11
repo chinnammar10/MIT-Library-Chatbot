@@ -27,9 +27,9 @@ button { cursor: pointer; transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)
 .auth-visual p { font-size: 1.1rem; max-width: 680px; color: #dbeafe; font-weight: 300; }
 .auth-panel { display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: clamp(24px, 6vw, 72px); background: rgba(255,255,255,0.92); backdrop-filter: blur(20px); border-radius: 20px; box-shadow: 0 8px 32px rgba(15, 23, 42, 0.1); }
 .dark .auth-panel, .dark .workspace, .dark .sidebar { background: rgba(23, 32, 51, 0.85); border-color: #334155; }
-input { border: 1.5px solid #e0e7ff; border-radius: 12px; padding: 12px 16px; min-width: 0; background: rgba(255,255,255,0.95); color: #0f172a; font-weight: 500; transition: all 0.3s ease; }
-input:focus { outline: 0; border-color: #2563eb; background: white; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
-.dark input { background: rgba(30, 41, 59, 0.6); color: #f8fafc; border-color: #475569; }
+input, select { border: 1.5px solid #e0e7ff; border-radius: 12px; padding: 12px 16px; min-width: 0; background: rgba(255,255,255,0.95); color: #0f172a; font-weight: 500; transition: all 0.3s ease; }
+input:focus, select:focus { outline: 0; border-color: #2563eb; background: white; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+.dark input, .dark select { background: rgba(30, 41, 59, 0.6); color: #f8fafc; border-color: #475569; }
 .segmented { display: grid; grid-template-columns: repeat(2, 1fr); padding: 4px; background: #e0e7ff; border-radius: 10px; }
 .segmented button, .side-actions button, nav button, .composer button { border: 0; background: transparent; border-radius: 8px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; color: inherit; transition: all 0.3s ease; }
 .segmented button:hover, nav button:hover { background: rgba(37, 99, 235, 0.08); }
@@ -112,3 +112,13 @@ nav button:hover { background: rgba(37, 99, 235, 0.08); color: #2563eb; }
   .grid-list { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
   .book-tile { min-height: 240px; }
 }
+
+/* Dark Mode Fixes */
+.dark .app-shell { background: linear-gradient(135deg, #0f172a 0%, #1a2847 100%); }
+.dark nav button, .dark .side-actions button { color: #cbd5e1; }
+.dark nav button:hover, .dark .side-actions button:hover { color: #f8fafc; }
+.dark .topbar p, .dark .metric span, .dark .book-tile p, .dark .loading { color: #cbd5e1; }
+.dark .metric, .dark .chart-panel, .dark .notice { background: rgba(30, 41, 59, 0.8); border-color: #334155; }
+.dark .chart-panel h3 { color: #f8fafc; }
+.dark .brand { color: #60a5fa; }
+.dark .sidebar { background: rgba(15, 23, 42, 0.95); border-right-color: #334155; }

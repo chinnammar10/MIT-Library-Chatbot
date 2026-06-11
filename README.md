@@ -20,11 +20,7 @@ Open:
 - Frontend: http://localhost:5173
 - API docs: http://localhost:8000/api/docs
 
-Seeded logins:
-
-- Student: `student@example.com` / `password123`
-- Librarian: `librarian@example.com` / `password123`
-- Admin: `admin@example.com` / `password123`
+No default login credentials are seeded. Create an account through the role-based signup form.
 
 ## Local Development
 

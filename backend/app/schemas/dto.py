@@ -1,19 +1,31 @@
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field
+from typing import Literal
+
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 
 class UserCreate(BaseModel):
     name: str
     email: EmailStr
     password: str = Field(min_length=6)
-    department: str = "CSE"
-    semester: int = 1
-    interests: list[str] = []
+    department: str | None = None
+    semester: int | None = Field(default=None, ge=1, le=8)
+    role: Literal["student", "librarian", "admin"] = "student"
+
+    @model_validator(mode="after")
+    def validate_student_fields(self):
+        if self.role == "student":
+            if not self.department or not self.department.strip():
+                raise ValueError("Department is required for student registration")
+            if self.semester is None:
+                raise ValueError("Semester is required for student registration")
+        return self
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    role: Literal["student", "librarian", "admin"]
 
 
 class TokenResponse(BaseModel):

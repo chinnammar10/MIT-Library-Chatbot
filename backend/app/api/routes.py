@@ -33,12 +33,13 @@ def _get_or_create_category(db: Session, name: str, department: str = "General")
 
 
 def user_payload(user: User) -> dict:
+    is_student = user.role == "student"
     return {
         "id": user.id,
         "name": user.name,
         "email": user.email,
-        "department": user.department,
-        "semester": user.semester,
+        "department": user.department if is_student else "",
+        "semester": user.semester if is_student else 0,
         "role": user.role,
         "interests": [item.strip() for item in user.interests.split(",") if item.strip()],
     }
@@ -48,14 +49,15 @@ def user_payload(user: User) -> dict:
 def register(payload: UserCreate, db: Session = Depends(get_db)):
     if db.query(User).filter(User.email == payload.email).first():
         raise HTTPException(status_code=409, detail="Email already registered")
+    is_student = payload.role == "student"
     user = User(
         name=payload.name,
         email=payload.email,
         password_hash=hash_password(payload.password),
-        department=payload.department,
-        semester=payload.semester,
-        role="student",
-        interests=", ".join(payload.interests),
+        department=payload.department.strip() if is_student and payload.department else "General",
+        semester=payload.semester if is_student and payload.semester is not None else 0,
+        role=payload.role,
+        interests="",
     )
     db.add(user)
     db.commit()
@@ -68,6 +70,8 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    if user.role != payload.role:
+        raise HTTPException(status_code=403, detail="The selected role does not match this account")
     return {"access_token": create_access_token(user.email), "token_type": "bearer", "user": user_payload(user)}
 
 
@@ -190,7 +194,7 @@ def recommendations(user_id: int, q: str = "", db: Session = Depends(get_db), _:
 
 @router.post("/chat")
 def chat(payload: ChatRequest, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    return generate_chat_response(db, payload.message, payload.user_id or user.id)
+    return generate_chat_response(db, payload.message, user)
 
 
 @router.post("/ratings")
@@ -265,4 +269,9 @@ def list_categories(db: Session = Depends(get_db)):
 @router.get("/eresources", response_model=list[EResourceOut])
 def list_eresources(db: Session = Depends(get_db)):
     return db.query(EResource).order_by(EResource.id.asc()).all()
+
+@router.get("/users")
+def list_users(db: Session = Depends(get_db), _: User = Depends(require_roles("admin"))):
+    users = db.query(User).all()
+    return [user_payload(u) for u in users]
 

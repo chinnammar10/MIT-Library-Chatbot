@@ -38,8 +38,17 @@ export type ChatResponse = {
   intent: string;
   provider: string;
   answer: string;
-  books: Array<Book & { score: number; reason: string }>;
+  books: Array<Book & { score?: number; reason: string }>;
+  ebooks?: Array<{
+    id: number;
+    title: string;
+    publisher: string;
+    url: string;
+    subscription_period: string;
+    is_perpetual: boolean;
+  }>;
   rag_context: Array<{ source: string; text: string; score: number }>;
+  tools_used?: string[];
 };
 
 
