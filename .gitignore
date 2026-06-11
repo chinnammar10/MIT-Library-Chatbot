@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite
+*.tsbuildinfo
+.env
+chroma/
+.pytest_cache/
+.DS_Store
+*.log

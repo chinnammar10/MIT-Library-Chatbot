@@ -1,0 +1,13 @@
+{
+  "name": "ise",
+  "version": "1.0.0",
+  "description": "Full-stack DBMS project for an AI-powered library chatbot. Students can ask natural-language questions, search books, view availability, receive personalized recommendations, and get RAG-style exam guidance from book summaries, syllabus snippets, and previous question-paper snippets.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}
